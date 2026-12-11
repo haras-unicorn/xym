@@ -6,9 +6,10 @@ Generic NixOS images for machines that relay public VPN traffic, and the
 
 ## Structure
 
-- `src/nix/modules/` has the NixOS modules of the image, one file per concern.
-  They are exported as `nixosModules` and every image imports all of them. They
-  switch on the tagged options `xym.hardware` and `xym.vpns`.
+- `src/nix/modules/` has the NixOS modules of the image, one file per concern,
+  or a folder when the module has other files next to it. They are exported as
+  `nixosModules` and every image imports all of them. They switch on the tagged
+  options `xym.hardware` and `xym.vpns`.
 - A hardware or a VPN registers itself in `self.lib.hardware.<name>` or
   `self.lib.vpns.<name>`, in the same file as its module. The options, the image
   builds and the installer all read those entries through `selfLib`. The paths

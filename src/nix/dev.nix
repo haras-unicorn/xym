@@ -49,12 +49,9 @@
             "easytier"
             "extlinux"
             "fsync"
-            "guestfish"
-            "guestfs"
             "haras"
             "haraspkgs"
             "hostnames"
-            "libguestfs"
             "lsblk"
             "mdbook"
             "mkfs"
@@ -134,6 +131,17 @@
             "tmpdir"
             "udevadm"
             "userns"
+            "sudoedit"
+            "tmpfiles"
+            "nixpak"
+            "pgid"
+            "blkid"
+            "sectorsize"
+            "sfdisk"
+            "partitiontable"
+            "runuser"
+            "shlex"
+            "urandom"
           ];
         };
 
@@ -225,6 +233,7 @@
         hxWrapped = pkgs.harasPackages.makeBubblewrapWrapper {
           name = "hx";
           package = pkgs.helix;
+          nixpakModule.bubblewrap.sharePgid = true;
           files = {
             "~/.cache/helix" = {
               mode = "rw";

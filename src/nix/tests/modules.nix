@@ -31,6 +31,20 @@
         machine.succeed("systemctl cat NetworkManager.service")
         machine.succeed("systemctl cat ddns-updater.service | grep LoadCredential")
         machine.succeed("grep 127.0.0.1 /etc/resolv.conf")
+
+        # the user of the device can restrict which networks the relay carries
+        machine.succeed("grep '#ET_RELAY_NETWORK_WHITELIST' /etc/xym/easytier.env")
+        machine.succeed(
+            "echo ET_RELAY_NETWORK_WHITELIST=alpha,beta >> /etc/xym/easytier.env"
+        )
+        # only this file, because the others need what the container does not allow
+        machine.succeed("systemd-tmpfiles --create 10-xym-easytier.conf")
+        machine.succeed("systemctl restart easytier-xym.service")
+        machine.wait_until_succeeds(
+            "journalctl --unit easytier-xym.service"
+            " | grep 'relay_network_whitelist = \"alpha beta\"'"
+        )
+        machine.wait_for_open_port(11010)
       '';
     };
   };

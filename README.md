@@ -129,6 +129,18 @@ and `ethtool`, and core dumps are kept, so `coredumpctl` works.
 SSH listens on every network interface. Do not forward its port from your router
 unless you want the internet to try your password.
 
+## Limit the networks it relays
+
+The relay carries the traffic of any EasyTier network. To carry it only for
+some, log in to the device, edit this file and restart the relay:
+
+```console
+sudoedit /etc/xym/easytier.env
+sudo systemctl restart easytier-xym
+```
+
+The file says what to set. Updating the device keeps your changes.
+
 ## Change the device later
 
 The device keeps Nix, so you can update it to the xym you are running. Give xym
