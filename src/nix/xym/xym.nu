@@ -972,9 +972,11 @@ def ext-update-push [session: record, toplevel: string] {
   let options = ssh-options $session | str join " "
   with-env { NIX_SSHOPTS: $options } {
     try {
+      # what this machine built is not signed by a key the device knows, and
+      # the device takes that only from a trusted user who asks for it
       (
         ^nix --extra-experimental-features "nix-command flakes" copy
-          --to $"ssh-ng://($session.target)" $toplevel
+          --no-check-sigs --to $"ssh-ng://($session.target)" $toplevel
       )
       null
     } catch {
