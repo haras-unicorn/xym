@@ -65,12 +65,8 @@ in
               final.networkmanager
               final.openssl
               final.openssh
-              final.libguestfs-with-appliance
+              final.e2fsprogs
             ];
-            environment = {
-              # libvirt is not needed to edit a disk image
-              LIBGUESTFS_BACKEND = "direct";
-            };
             text = script;
           }
         );

@@ -49,12 +49,9 @@
             "easytier"
             "extlinux"
             "fsync"
-            "guestfish"
-            "guestfs"
             "haras"
             "haraspkgs"
             "hostnames"
-            "libguestfs"
             "lsblk"
             "mdbook"
             "mkfs"
@@ -138,6 +135,13 @@
             "tmpfiles"
             "nixpak"
             "pgid"
+            "blkid"
+            "sectorsize"
+            "sfdisk"
+            "partitiontable"
+            "runuser"
+            "shlex"
+            "urandom"
           ];
         };
 

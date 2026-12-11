@@ -542,6 +542,22 @@ def device-mountpoints [device: record] {
   $own ++ $nested
 }
 
+def parent-directories [path: string] {
+  let parts = $path | path dirname | path split | skip 1
+  1..($parts | length) | each { |count|
+    "/" | path join ...($parts | first $count)
+  }
+}
+
+# debugfs commands that hand an entry of the image to root
+def inode-commands [path: string, mode: string] {
+  [
+    $"set_inode_field ($path) mode ($mode)"
+    $"set_inode_field ($path) uid 0"
+    $"set_inode_field ($path) gid 0"
+  ]
+}
+
 def password-validate [password: string] {
   if ($password | str contains "\n") {
     error make { msg: "the password must be a single line" }
@@ -1038,54 +1054,132 @@ def ext-inject [
     return
   }
 
-  let dir = ^mktemp --directory | str trim
+  let path = $image | path expand
+  # e2fsprogs reads what follows a question mark as options
+  if ($path | str contains "?") {
+    error make { msg: $"the path of the image cannot contain '?': ($path)" }
+  }
+  let filesystem = $"($path)?offset=(ext-filesystem-offset $path $label)"
+
   let required = [
-    { source: $ddns.source, target: $ddns.target }
-    {
-      source: (ext-stage-file $dir "password" $password.hash)
-      target: $password.target
-    }
+    { name: "ddns", target: $ddns.target }
+    { name: "password", target: $password.target }
   ]
   let files = if $wifi == null {
     $required
   } else {
-    $required | append {
-      source: (ext-stage-file $dir "wifi" $wifi.profile)
-      target: $wifi.target
-    }
+    $required | append { name: "wifi", target: $wifi.target }
   }
 
-  # every file belongs to root and only root reads it: ddns-updater gets its
-  # config through systemd credentials, NetworkManager ignores profiles that
-  # are not private, and the password is read at activation
-  let uploads = $files | each { |file|
-    [
-      $"mkdir-p \"($file.target | path dirname)\""
-      $"upload \"($file.source)\" \"($file.target)\""
-      $"chown 0 0 \"($file.target)\""
-      $"chmod 0600 \"($file.target)\""
-    ]
-  } | flatten
-  let commands = ["run" $"mount /dev/disk/by-label/($label) /"] ++ $uploads
-
-  let result = (
-    $commands
-    | str join "\n"
-    | ^guestfish --rw --add $image
-    | complete
-  )
+  let dir = ^mktemp --directory | str trim
+  try {
+    ^cp $ddns.source ($dir | path join "ddns")
+    $password.hash | save ($dir | path join "password")
+    if $wifi != null {
+      $wifi.profile | save ($dir | path join "wifi")
+    }
+    ext-write-files $filesystem $dir $files
+    null
+  } catch { |error|
+    rm --recursive --force $dir
+    error make { msg: $error.msg }
+  }
   rm --recursive --force $dir
-  if $result.exit_code != 0 {
+}
+
+def ext-filesystem-offset [image: string, label: string] {
+  let result = ^sfdisk --json $image | complete
+  let offsets = if $result.exit_code == 0 {
+    let table = $result.stdout | from json | get partitiontable
+    $table.partitions
+    | each { |partition| $partition.start * $table.sectorsize }
+    | where { |offset| (ext-label-at $image $offset) == $label }
+  } else {
+    []
+  }
+  if ($offsets | is-empty) {
+    error make { msg: $"($image) has no partition labeled ($label)" }
+  }
+  $offsets | first
+}
+
+def ext-label-at [image: string, offset: int] {
+  (
+    ^blkid --probe --offset $offset --match-tag LABEL --output value $image
+    | complete
+    | get stdout
+    | str trim
+  )
+}
+
+# Every file belongs to root and only root reads it: ddns-updater gets its
+# config through systemd credentials, NetworkManager ignores profiles that are
+# not private, and the password is read at activation.
+def ext-write-files [filesystem: string, dir: string, files: table] {
+  # debugfs reads the staged files by name, so no path needs quoting
+  cd $dir
+
+  # making a directory that exists leaves a half made one behind, which damages
+  # the file system, so only the missing ones are made
+  let directories = (
+    $files
+    | each { |file| parent-directories $file.target }
+    | flatten
+    | uniq
+    | where { |directory| not (ext-image-has $filesystem $directory) }
+  )
+  let make_directories = $directories | each { |directory|
+    [$"mkdir ($directory)"] ++ (inode-commands $directory "040755")
+  } | flatten
+  let write_files = $files | each { |file|
+    [
+      $"rm ($file.target)"
+      $"write ($file.name) ($file.target)"
+    ] ++ (inode-commands $file.target "0100600")
+  } | flatten
+  $make_directories ++ $write_files | str join "\n" | save commands
+
+  let result = ^debugfs -w -f commands $filesystem | complete
+  # debugfs exits with success even when a command failed, so every file is
+  # read back
+  let missing = $files | where { |file|
+    not (ext-file-landed $filesystem $file)
+  }
+  if $result.exit_code != 0 or ($missing | is-not-empty) {
+    let targets = $missing | each { |file| $file.target } | str join ", "
     error make {
-      msg: $"guestfish failed: ($result.stderr | str trim)"
+      msg: (
+        $"could not write ($targets) into the image: "
+        + ($result.stderr | str trim)
+      )
     }
   }
 }
 
-def ext-stage-file [dir: string, name: string, content: string] {
-  let path = $dir | path join $name
-  $content | save --force $path
-  $path
+def ext-image-has [filesystem: string, path: string] {
+  (
+    ^debugfs -R $"stat ($path)" $filesystem
+    | complete
+    | get stdout
+    | str trim
+    | is-not-empty
+  )
+}
+
+def ext-file-landed [filesystem: string, file: record] {
+  let copy = $"($file.name).copy"
+  ^debugfs -R $"dump ($file.target) ($copy)" $filesystem | complete | ignore
+  let stat = (
+    ^debugfs -R $"stat ($file.target)" $filesystem
+    | complete
+    | get stdout
+  )
+  (
+    ($copy | path exists)
+    and (open --raw $copy | into binary) == (open --raw $file.name | into binary)
+    and $stat =~ 'Mode: +0600'
+    and $stat =~ 'User: +0 +Group: +0'
+  )
 }
 
 def ext-hash-password [password: string] {
