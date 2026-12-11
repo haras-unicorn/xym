@@ -136,6 +136,8 @@
             "userns"
             "sudoedit"
             "tmpfiles"
+            "nixpak"
+            "pgid"
           ];
         };
 
@@ -227,6 +229,7 @@
         hxWrapped = pkgs.harasPackages.makeBubblewrapWrapper {
           name = "hx";
           package = pkgs.helix;
+          nixpakModule.bubblewrap.sharePgid = true;
           files = {
             "~/.cache/helix" = {
               mode = "rw";
