@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/haras-unicorn/xym/compare/v0.1.0...v0.1.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **installer:** copy unsigned paths to the device on update ([#3](https://github.com/haras-unicorn/xym/issues/3)) ([73343e3](https://github.com/haras-unicorn/xym/commit/73343e3cfab3bdb35a6149257cac27582b777540))
+
 ## 0.1.0 (2026-12-11)
 
 
