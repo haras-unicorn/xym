@@ -134,6 +134,8 @@
             "tmpdir"
             "udevadm"
             "userns"
+            "sudoedit"
+            "tmpfiles"
           ];
         };
 
